@@ -5,46 +5,30 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="img/favicon.png">
-    <title>I love you my Lissa</title>
+    <title>I love you Lissa</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <audio id="bg-music" src="media/cancion.mp3" autoplay></audio>
+    <audio id="bg-music" src="media/cancion.mp3" preload="auto"></audio>
     <div class="container">
-        <div class="container-primary">
-            <h1 id="first-text" class="">I LOVE YOU</h1>
-            <h2 id="second-text" class="">MY LISSA</h2>
-            <input id="btn-play" class="btn" type="button" value="❤️">
+        <div class="mensaje">
+            <h1 id="first-text">I LOVE YOU LISSA</h1>
+            <button id="btn-play" class="btn latiendo" type="button" aria-label="Reproducir o pausar la canción">
+                <svg viewBox="0 0 100 100" aria-hidden="true">
+                    <circle class="aro" cx="50" cy="50" r="48"/>
+                    <circle id="progreso" class="progreso" cx="50" cy="50" r="48" pathLength="100" transform="rotate(-90 50 50)"/>
+                    <path class="icono icono-corazon" d="M50 70 C36 59.5 28 51.5 28 42.5 C28 35.5 33 31 39 31 C43.5 31 47.5 33.5 50 37.5 C52.5 33.5 56.5 31 61 31 C67 31 72 35.5 72 42.5 C72 51.5 64 59.5 50 70Z"/>
+                    <path class="icono icono-play" d="M42 34 L68 50 L42 66Z"/>
+                    <path class="icono icono-pausa" d="M41 36 V64 M59 36 V64"/>
+                </svg>
+            </button>
         </div>
-        <img src="img/wallpaper.jpg" alt="">
+        <img class="capa" src="img/wallpaper.jpg" alt="">
+        <canvas id="constelacion" class="capa" width="1597" height="985"></canvas>
+        <canvas id="cielo" class="capa" width="1597" height="985"></canvas>
     </div>
 
-    <script>
-        var btnPlay = document.querySelector('#btn-play');
-        var music = document.querySelector('#bg-music');
-        var firstTxt = document.querySelector('#first-text');
-        var secondTxt = document.querySelector('#second-text');
-
-        let musicStatus = false;
-
-        btnPlay.addEventListener('click', function(){
-            if(musicStatus == false){
-                music.play();
-
-                firstTxt.classList.add('txt-brightness');
-                secondTxt.classList.add('txt-brightness');
-                musicStatus = true;
-            }else{
-                music.pause();
-
-                firstTxt.classList.remove('txt-brightness');
-                secondTxt.classList.remove('txt-brightness');
-                
-                musicStatus = false;
-            }
-        });
-
-    </script>
     <script src="js/jquery-3.6.0.min.js"></script>
+    <script src="js/animacion.js"></script>
 </body>
 </html>
