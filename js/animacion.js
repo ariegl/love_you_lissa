@@ -212,6 +212,7 @@
     }
 
     function reiniciarDibujo() {
+        reiniciarFuegos();
         tiempo = 0;
         completo = false;
         puntas = [];
@@ -267,6 +268,281 @@
         }
     }
 
+    // ---------- Fuegos artificiales ----------
+    // Salen de detrás de los techos cuando la constelación está completa y suena la canción.
+
+    // Aniversario: los años se calculan solos a partir de esta fecha (año, mes - 1, día)
+    var INICIO = new Date(2020, 11, 8);
+    var hoy = new Date();
+    var ANIOS = hoy.getFullYear() - INICIO.getFullYear() -
+        (hoy < new Date(hoy.getFullYear(), INICIO.getMonth(), INICIO.getDate()) ? 1 : 0);
+
+    // Lo que forman las chispas, en orden. Cada texto es una lista de palabras.
+    var MENSAJES = [
+        { texto: [String(ANIOS), 'AÑOS'], color: '255,214,140' },
+        { figura: 'corazon', texto: [String(ANIOS)], color: '255,150,175' },
+        { figura: 'beso', color: '255,205,90' },
+        { figura: 'infinito', color: '160,200,255' }
+    ];
+
+    var TECHOS = [[310, 860], [722, 875], [1285, 835]];
+    var COLORES = ['255,214,140', '255,150,175', '160,200,255', '205,170,255', '255,243,224'];
+    var DESTELLO = {};
+    var ROJO = '255,60,85';
+    COLORES.concat(ROJO, '255,205,90').forEach(function (c) { DESTELLO[c] = crearHalo(c); });
+
+    var lienzoFuegos = document.querySelector('#fuegos');
+    var fuegos = lienzoFuegos.getContext('2d');
+    var cohetes = [], proximoCohete = 0, lanzados = 0, hayFuegos = false, antesFuegos = 0;
+
+    function azar(a, b) { return a + Math.random() * (b - a); }
+
+    function puntoCorazon(a) {
+        return [Math.pow(Math.sin(a), 3), -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16];
+    }
+
+    // Convierte líneas de texto en puntos, ajustadas a un ancho y un alto máximos
+    function puntosTexto(renglones, ancho, alto) {
+        var c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+        c.width = Math.ceil(ancho);
+        c.height = Math.ceil(alto);
+        var fuente = function (t) { return 'bold ' + t + 'px Arial, Helvetica, sans-serif'; };
+        x.font = fuente(100);
+        var masAncho = Math.max.apply(null, renglones.map(function (t) { return x.measureText(t).width; }));
+        var letra = Math.min(ancho / masAncho * 100, alto / renglones.length / (renglones.length > 1 ? 1.05 : 1.2));
+        x.font = fuente(letra);
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        renglones.forEach(function (t, i) {
+            x.fillText(t, c.width / 2, c.height / 2 + (i - (renglones.length - 1) / 2) * letra * 1.02 + letra * .08);
+        });
+        var datos = x.getImageData(0, 0, c.width, c.height).data;
+        var paso = Math.max(4, letra * .062), puntos = [];
+        for (var py = paso / 2; py < c.height; py += paso) {
+            for (var px = paso / 2; px < c.width; px += paso) {
+                if (datos[(Math.floor(py) * c.width + Math.floor(px)) * 4 + 3] > 128) {
+                    // Un poco de desorden para que parezcan chispas y no una cuadrícula
+                    puntos.push([px - c.width / 2 + azar(-.3, .3) * paso, py - c.height / 2 + azar(-.3, .3) * paso]);
+                }
+            }
+        }
+        return { puntos: puntos, paso: paso };
+    }
+
+    // Emoji 😘 en un círculo de radio 1. El tercer valor de un punto es su color, si es distinto.
+    function puntosBeso() {
+        var puntos = [], i, j, a, p;
+        var cx = .68, cy = .42, tam = .36;   // corazoncito
+        for (i = 0; i < 66; i++) {
+            a = i / 66 * Math.PI * 2;
+            p = [Math.cos(a), Math.sin(a)];
+            if (Math.hypot(p[0] - cx, p[1] - cy) > tam * 1.3) puntos.push(p);
+        }
+        // Ojo abierto
+        for (i = 0; i < 10; i++) {
+            a = i / 10 * Math.PI * 2;
+            puntos.push([-.36 + .07 * Math.cos(a), -.22 + .14 * Math.sin(a)]);
+        }
+        // Guiño
+        for (i = 0; i <= 8; i++) {
+            a = Math.PI * (1.1 + .8 * i / 8);
+            puntos.push([.36 + .23 * Math.cos(a), -.1 + .2 * Math.sin(a)]);
+        }
+        // Boca en forma de 3
+        for (j = 0; j < 2; j++) {
+            for (i = 0; i <= 7; i++) {
+                a = Math.PI * (-.6 + 1.1 * i / 7 + (j ? .1 : 0));
+                puntos.push([-.1 + .15 * Math.cos(a), .24 + j * .29 + .145 * Math.sin(a)]);
+            }
+        }
+        // Corazón relleno
+        for (var hy = -1.2; hy <= 1.3; hy += .25) {
+            for (var hx = -1.25; hx <= 1.25; hx += .25) {
+                var f = hx * hx + hy * hy - 1;
+                if (f * f * f + hx * hx * hy * hy * hy <= 0) puntos.push([cx + hx * tam * .85, cy + hy * tam * .85, ROJO]);
+            }
+        }
+        return puntos;
+    }
+
+    // Puntos de un mensaje dentro de un espacio de ancho x alto
+    function formarMensaje(m, ancho, alto, vertical) {
+        var puntos = [], paso = 9, i, a;
+        if (m.figura === 'corazon') {
+            var r = Math.min(ancho, alto) / 2;
+            for (i = 0; i < 80; i++) {
+                a = puntoCorazon(i / 80 * Math.PI * 2);
+                puntos.push([a[0] * r, (a[1] - .155) * r]);   // .155 centra el corazón en su espacio
+            }
+            var dentro = puntosTexto(m.texto, r, r * 1.05);
+            // Centra el número según lo que realmente ocupa, no según la línea de texto
+            var medio = function (eje) {
+                var v = dentro.puntos.map(function (p) { return p[eje]; });
+                return (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2;
+            };
+            var mx = medio(0), my = medio(1);
+            dentro.puntos.forEach(function (p) { puntos.push([p[0] - mx, p[1] - my + r * .06]); });
+            paso = dentro.paso;
+        } else if (m.figura === 'beso') {
+            var rb = Math.min(ancho, alto) / 2;
+            puntos = puntosBeso().map(function (p) { return [p[0] * rb, p[1] * rb, p[2]]; });
+            return { puntos: puntos, paso: paso, punto: Math.max(10, rb * .13) };
+        } else if (m.figura === 'infinito') {
+            var w = Math.min(ancho / 2, alto * 1.2, 190);
+            for (i = 0; i < 110; i++) {
+                a = i / 110 * Math.PI * 2;
+                var d = 1 + Math.sin(a) * Math.sin(a);
+                puntos.push([w * Math.cos(a) / d, w * 1.25 * Math.sin(a) * Math.cos(a) / d]);
+            }
+        } else {
+            return puntosTexto(vertical ? [m.texto.join(' ')] : m.texto, ancho, alto);
+        }
+        return { puntos: puntos, paso: paso };
+    }
+
+    // Cielo libre en vertical: entre la pareja y el texto, en coordenadas del dibujo
+    function cieloLibre() {
+        var f = lienzoFuegos.getBoundingClientRect(), d = lienzoDibujo.getBoundingClientRect();
+        var escala = f.height / ALTO;
+        var arriba = (d.top + d.height * .76 - f.top) / escala;
+        var abajo = (document.querySelector('.mensaje').getBoundingClientRect().top - f.top) / escala;
+        return { centro: (arriba + abajo) / 2, alto: Math.max(90, abajo - arriba) };
+    }
+
+    function tocaMensaje(n) { return n % 5 === 3; }
+
+    function lanzarCohete() {
+        var n = lanzados++;
+        var mensaje = tocaMensaje(n) ? MENSAJES[Math.floor(n / 5) % MENSAJES.length] : null;
+        var corazon = n % 5 === 1;
+        var vertical = window.innerWidth / window.innerHeight <= .9;
+        var x, y, radio, techo, ancho, alto;
+
+        if (vertical) {
+            var libre = cieloLibre();
+            x = mensaje ? 783 : [480, 1080, 780][n % 3] + azar(-70, 70);
+            y = libre.centro + (mensaje ? 0 : azar(-.15, .15) * libre.alto);
+            radio = Math.min(azar(120, 170), Math.max(80, libre.alto * .5));
+            techo = TECHOS[mensaje ? 1 : [1, 2, 1][n % 3]];
+            ancho = 680;
+            alto = Math.min(libre.alto * .9, 330);
+        } else {
+            // Horizontal: sobre las casas de los lados, sin tapar a la pareja
+            var izquierda = n % 2 === 0;
+            var escala = Math.max(lienzoFuegos.clientWidth / ANCHO, lienzoFuegos.clientHeight / ALTO);
+            var borde = (ANCHO - lienzoFuegos.clientWidth / escala) / 2;
+            if (mensaje) {
+                // Espacio entre el borde de la pantalla y el dibujo
+                var a = izquierda ? borde + 15 : 1235, b = izquierda ? 325 : ANCHO - borde - 15;
+                ancho = Math.max(150, Math.min(270, b - a));
+                x = izquierda ? Math.max((a + b) / 2, borde + ancho / 2 + 10) : Math.min((a + b) / 2, ANCHO - borde - ancho / 2 - 10);
+                y = 470;
+                alto = 260;
+            } else {
+                x = izquierda ? Math.max(azar(130, 270), borde + 60) : Math.min(azar(1330, 1470), ANCHO - borde - 60);
+                y = azar(380, 640);
+            }
+            radio = azar(120, 180);
+            techo = TECHOS[izquierda ? 0 : 2];
+        }
+
+        var cohete = {
+            x0: techo[0] + azar(-40, 40), y0: techo[1], x: x, y: y, t: 0, subida: .9,
+            radio: radio, vida: 1.9, punto: 8, color: COLORES[n % COLORES.length], chispas: []
+        };
+        var i;
+        if (mensaje) {
+            var forma = formarMensaje(mensaje, ancho, alto, vertical);
+            cohete.mensaje = true;
+            cohete.color = mensaje.color;
+            cohete.vida = 3.8;
+            cohete.punto = forma.punto || Math.max(12, forma.paso * 2);
+            cohete.chispas = forma.puntos.map(function (p) { return [p[0] / radio, p[1] / radio, p[2]]; });
+        } else if (corazon) {
+            cohete.color = COLORES[1];
+            cohete.vida = 2.2;
+            cohete.radio *= .8;
+            for (i = 0; i < 76; i++) cohete.chispas.push(puntoCorazon(i / 76 * Math.PI * 2));
+        } else {
+            for (i = 0; i < 76; i++) {
+                var ang = i / 76 * Math.PI * 2, fuerza = i % 3 ? azar(.85, 1) : azar(.3, .7);
+                cohete.chispas.push([Math.cos(ang) * fuerza, Math.sin(ang) * fuerza]);
+            }
+        }
+        cohetes.push(cohete);
+
+        // Cuánto esperar para el siguiente: los mensajes necesitan espacio para leerse
+        if (mensaje) proximoCohete = vertical ? 3.6 : 2.2;
+        else if (tocaMensaje(lanzados)) proximoCohete = 1.2;
+        else proximoCohete = lanzados < 4 ? .4 : azar(.8, 1.5);
+    }
+
+    function lineaFuego(x0, y0, x1, y1, color, alfa, grosor) {
+        fuegos.strokeStyle = 'rgba(' + color + ',' + alfa + ')';
+        fuegos.lineWidth = grosor;
+        fuegos.beginPath();
+        fuegos.moveTo(x0, y0);
+        fuegos.lineTo(x1, y1);
+        fuegos.stroke();
+    }
+
+    function pintarCohete(c) {
+        if (c.t < c.subida) {
+            var sube = function (t) {
+                var k = limitar(t / c.subida), s = 1 - (1 - k) * (1 - k);
+                return [c.x0 + (c.x - c.x0) * k, c.y0 + (c.y - c.y0) * s];
+            };
+            var cola = sube(c.t - .1), punta = sube(c.t);
+            lineaFuego(cola[0], cola[1], punta[0], punta[1], '255,225,170', .7, 2.5);
+            brillo(fuegos, punta[0], punta[1], 12, .9, HALO_CALIDO);
+            return;
+        }
+        var t = c.t - c.subida, resto = limitar(1 - t / c.vida);
+        // Resplandor al estallar, que también ilumina un poco los techos
+        brillo(fuegos, c.x, c.y, c.radio * 2.6, .55 * limitar(1 - t / .6), DESTELLO[c.color]);
+
+        var abre = function (s) { return c.radio * (1 - Math.exp((c.mensaje ? -5 : -3.2) * Math.max(0, s))); };
+        var r1 = abre(t), r0 = abre(t - .09);
+        // Los mensajes se quedan quietos un momento antes de caer
+        var cae = function (s) { return 22 * Math.pow(Math.max(0, c.mensaje ? s - 2.6 : s), 2); };
+        var cae1 = cae(t), cae0 = cae(t - .09);
+        c.chispas.forEach(function (p, i) {
+            var alfa = c.mensaje ? Math.min(1, resto * 3) * (.88 + .12 * Math.sin(t * 9 + i * 2.1)) : Math.pow(resto, 1.2);
+            if (resto < (c.mensaje ? .3 : .5)) alfa *= .55 + .45 * Math.sin(t * 28 + i * 2.1);   // centelleo final
+            var x = c.x + p[0] * r1, y = c.y + p[1] * r1 + cae1;
+            if (!c.mensaje || t < .8) lineaFuego(c.x + p[0] * r0, c.y + p[1] * r0 + cae0, x, y, p[2] || c.color, alfa * .8, 2.6);
+            brillo(fuegos, x, y, c.punto, alfa, DESTELLO[p[2] || c.color]);
+            if (c.mensaje && !p[2]) brillo(fuegos, x, y, c.punto * .5, alfa * .8, HALO_CALIDO);   // centro más brillante
+        });
+    }
+
+    function cicloFuegos(ahora) {
+        requestAnimationFrame(cicloFuegos);
+        if (ahora - antesFuegos < 14) return;
+        var dt = Math.min((ahora - antesFuegos) / 1000, .1);
+        antesFuegos = ahora;
+
+        if (activo && completo) {
+            proximoCohete -= dt;
+            if (proximoCohete <= 0) lanzarCohete();
+        }
+        if (!cohetes.length && !hayFuegos) return;
+
+        fuegos.clearRect(0, 0, ANCHO, ALTO);
+        cohetes = cohetes.filter(function (c) {
+            c.t += dt;
+            return c.t < c.subida + c.vida;
+        });
+        cohetes.forEach(pintarCohete);
+        hayFuegos = cohetes.length > 0;
+    }
+
+    function reiniciarFuegos() {
+        cohetes = [];
+        lanzados = 0;
+        proximoCohete = 0;
+    }
+
     // ---------- Ciclo ----------
 
     var anterior = 0;
@@ -280,6 +556,11 @@
         if (!menosMovimiento) pintarCielo(ahora / 1000, dt);
     }
     requestAnimationFrame(ciclo);
+    if (!menosMovimiento) {
+        fuegos.lineCap = 'round';
+        fuegos.globalCompositeOperation = 'lighter';
+        requestAnimationFrame(cicloFuegos);
+    }
 
     // ---------- Música y botón ----------
 

@@ -41,7 +41,7 @@ video{
 }
 
 .container{
-    --letra:7vh;
+    --letra:6vh;
     --boton:max(44px, 6.5vh);
     --espacio:.6vh;
     --bajar-boton:30px;
@@ -207,7 +207,7 @@ h1{
 /* Pantallas anchas: hay menos espacio debajo del dibujo */
 @media screen and (min-aspect-ratio: 7/4){
     .container{
-        --letra:5vh;
+        --letra:4.3vh;
         --boton:max(34px, 4.8vh);
         --margen:.8vh;
         --espacio:0px;
@@ -232,7 +232,7 @@ h1{
 /* Celular acostado: el corazón va junto al texto */
 @media screen and (max-height: 500px) and (min-aspect-ratio: 9/10){
     .container{
-        --letra:24px;
+        --letra:21px;
         --bajar-boton:0px;
     }
 
@@ -248,7 +248,7 @@ h1{
     .container{
         --ancho-dibujo:min(165vw, 121vh);
         --alto-dibujo:calc(var(--ancho-dibujo) * 985 / 1597);
-        --letra:min(8.6vw, 7vh);
+        --letra:min(7.3vw, 6vh);
         --boton:max(56px, 6.5vh);
         --espacio:1.5vh;
         --margen:calc(var(--alto-dibujo) * .15);
